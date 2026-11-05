@@ -33,3 +33,7 @@ Thumbs.db
 
 # Build artifacts
 dist/
+
+# Development scratch and reusable tokenizer data
+.tmp/
+.cache/

@@ -29,8 +29,22 @@ jobs:
       - name: Download dependencies
         run: go mod download
 
+      - name: Cache tokenizer data
+        uses: actions/cache@v5
+        with:
+          path: .cache/tiktoken
+          key: tiktoken-${{ runner.os }}-${{ hashFiles('go.sum') }}
+
       - name: Build and Test
+        run: just check
+
+      - name: Verify warmed cache works offline
         run: just test
+        env:
+          HTTP_PROXY: http://127.0.0.1:1
+          HTTPS_PROXY: http://127.0.0.1:1
+          NO_PROXY: ''
+          GOPROXY: 'off'
 
   build-check:
     runs-on: ubuntu-latest

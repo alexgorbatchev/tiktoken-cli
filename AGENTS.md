@@ -1,6 +1,6 @@
 ---
 created_on: 2025-08-16 08:12
-last_modified: 2025-08-16 08:45
+last_modified: 2026-11-05 00:10
 status: current
 ---
 
@@ -12,9 +12,10 @@ CLI tool for tokenizing, counting, encoding, and decoding text with OpenAI tikto
 - Build: `just build` (outputs to `bin/tiktoken`)
 - Run: `just run "Hello, world!"` or `bin/tiktoken count "Hello, world!"`
 - Test: `just test` (runs unit and integration test suite)
-- Unit Test: `just test-unit` (`go test -v ./...`)
+- Unit Test: `just test-unit` (uncached race tests with coverage)
 - Integration Test: `just test-integration` (executes CLI tests against `bin/tiktoken`)
 - Lint: `just lint` (`go vet ./...`)
+- Check: `just check` (lint, unit tests, and integration tests)
 - Clean: `just clean` (removes `bin/` build directory)
 
 ## Setup
@@ -30,7 +31,9 @@ CLI tool for tokenizing, counting, encoding, and decoding text with OpenAI tikto
 ## Gotchas
 - Binary placement: Always output compiled binaries to `bin/tiktoken` (`just build`). Never output binaries into the repository root.
 - Interactive `os.Stdin` check: `getText` and `getTokens` check `os.Stdin.Stat().Mode() & os.ModeCharDevice`. In non-interactive or piped contexts, pass input via stdin or supply arguments.
-- Integration tests: `test.sh` / `just test-integration` relies on `bin/tiktoken`. Run `just build` before running individual integration test commands directly.
+- Integration tests: `just test-integration` builds `bin/tiktoken` and runs `scripts/integration-test.sh` through `scripts/test-run.sh`.
+- Test storage: test recipes own a unique `.tmp/test.*` directory for `TMPDIR` and `GOTMPDIR`, stop their process group before cleanup, and preserve other scratch entries. Use the runner for integration tests instead of invoking the script directly.
+- Encoding cache: tests use ignored `.cache/tiktoken`, including direct `go test` invocations. The first run downloads the encoding files; subsequent runs work offline. Keep this reusable cache out of `.tmp/` and do not use the caller's runtime cache for tests.
 
 ## Boundaries
 - Always: automatically record all new instructions in the most appropriate `AGENTS.md` file immediately upon receipt (check with user if existing instructions conflict).
