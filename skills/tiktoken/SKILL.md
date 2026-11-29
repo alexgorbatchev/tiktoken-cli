@@ -4,13 +4,19 @@ description: Count, encode, and decode text tokens offline using the tiktoken co
 author: alexgorbatchev
 metadata:
   created_on: 2026-10-14 14:52
-  last_modified: 2026-11-22 14:18
+  last_modified: 2026-11-29 01:00
   status: current
 ---
 
 # tiktoken
 
 Use `tiktoken [INPUT]...` to count tokens. The subject commands are `tiktoken text count [INPUT]...`, `tiktoken text encode [INPUT]...`, `tiktoken token decode [INPUT]...`, and `tiktoken model list`.
+
+## Skill installation and shell completion
+
+- `tiktoken skill install <dir>` downloads the configured skill and its companion files using Git. It creates missing parent directories, rejects an existing `<dir>/tiktoken`, and prints `installed: <path>` on success.
+- `tiktoken completion <shell>` writes the script to stdout in either output mode. Shells are `bash`, `elvish`, `fish`, `powershell`, and `zsh`.
+- `tiktoken help skill install` and `tiktoken help completion` display the corresponding command help.
 
 ## Input and output
 

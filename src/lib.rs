@@ -218,7 +218,9 @@ fn perform(
     output: &mut impl Write,
     mode: Mode,
 ) -> Result<()> {
-    if cli_command_kit::write_skill(&command(), matches, options, output)? {
+    if cli_command_kit::write_completion(root, matches, output)?
+        || cli_command_kit::write_skill(root, matches, options, output)?
+    {
         return Ok(());
     }
     if matches.get_flag("version") || matches.subcommand_name() == Some("version") {
@@ -287,9 +289,9 @@ pub fn entry(
     mode: Mode,
 ) -> u8 {
     let options = help_options();
-    let root =
+    let mut root =
         cli_command_kit::setup(command(), mode, &options).expect("valid static command tree");
-    let result = match root.clone().try_get_matches_from(args) {
+    let result = match root.try_get_matches_from_mut(args) {
         Ok(matches) => perform(&matches, &root, &options, reader, terminal, output, mode),
         Err(error) if !error.use_stderr() => output
             .write_all(error.to_string().as_bytes())
