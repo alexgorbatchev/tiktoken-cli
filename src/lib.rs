@@ -114,7 +114,7 @@ pub fn command() -> Command {
 pub fn help_options() -> HelpOptions {
     HelpOptions {
         skill: Some(
-            cli_command_kit::SkillSource::new("alexgorbatchev/tiktoken-cli", "main")
+            cli_command_kit::SkillSource::new("alexgorbatchev/tiktoken-cli-rust", "main")
                 .expect("the fixed skill source names a GitHub repository"),
         ),
         ..HelpOptions::default()

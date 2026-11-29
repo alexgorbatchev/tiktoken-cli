@@ -479,7 +479,7 @@ fn native_path_handling_and_inline_utf8_validation() {
     }
 }
 
-const INSTALL_TEXT: &str = "Install the tiktoken skill using the Skills CLI:\n\n  npx skills add alexgorbatchev/tiktoken-cli --skill tiktoken\n\nSkill:\n\n  https://github.com/alexgorbatchev/tiktoken-cli/tree/main/skills/tiktoken\n";
+const INSTALL_TEXT: &str = "Install the tiktoken skill using the Skills CLI:\n\n  npx skills add alexgorbatchev/tiktoken-cli-rust --skill tiktoken\n\nSkill:\n\n  https://github.com/alexgorbatchev/tiktoken-cli-rust/tree/main/skills/tiktoken\n";
 
 #[test]
 fn shared_cli_commands_expose_completion_and_skill_install() {
