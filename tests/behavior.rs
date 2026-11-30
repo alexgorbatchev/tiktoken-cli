@@ -27,28 +27,16 @@ fn counts_encodes_decodes_and_preserves_bytes() {
             (0, b"4\n".to_vec(), String::new())
         );
         assert_eq!(
-            invoke(
-                &["tiktoken", "text", "count", "Hello,", "world!"],
-                b"",
-                false,
-                mode
-            )
-            .1,
+            invoke(&["tiktoken", "count", "Hello,", "world!"], b"", false, mode).1,
             b"4\n"
         );
         assert_eq!(
-            invoke(
-                &["tiktoken", "text", "encode", "hello world!"],
-                b"",
-                false,
-                mode
-            )
-            .1,
+            invoke(&["tiktoken", "encode", "hello world!"], b"", false, mode).1,
             b"15339 1917 0\n"
         );
         assert_eq!(
             invoke(
-                &["tiktoken", "token", "decode", "15339", "1917", "0"],
+                &["tiktoken", "decode", "15339", "1917", "0"],
                 b"",
                 false,
                 mode
@@ -57,13 +45,7 @@ fn counts_encodes_decodes_and_preserves_bytes() {
             b"hello world!\n"
         );
         assert_eq!(
-            invoke(
-                &["tiktoken", "token", "decode"],
-                b"15339\n1917\t0\n",
-                false,
-                mode
-            )
-            .1,
+            invoke(&["tiktoken", "decode"], b"15339\n1917\t0\n", false, mode).1,
             b"hello world!\n"
         );
         let bpe = tiktoken_rs::bpe_for_model("gpt-4").unwrap();
@@ -73,12 +55,7 @@ fn counts_encodes_decodes_and_preserves_bytes() {
                     .is_ok_and(|bytes| std::str::from_utf8(&bytes).is_err())
             })
             .unwrap();
-        let result = invoke(
-            &["tiktoken", "token", "decode", &id.to_string()],
-            b"",
-            false,
-            mode,
-        );
+        let result = invoke(&["tiktoken", "decode", &id.to_string()], b"", false, mode);
         let mut expected = bpe.decode_bytes(&[id]).unwrap();
         expected.push(b'\n');
         assert_eq!(result, (0, expected, String::new()));
@@ -87,7 +64,7 @@ fn counts_encodes_decodes_and_preserves_bytes() {
 
 #[test]
 fn file_and_stdin_resolution_trim_exactly_one_newline() {
-    let dir = tempfile::tempdir_in(".tmp").unwrap();
+    let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("text");
     std::fs::write(&path, b"hello\n\n").unwrap();
     let file = path.to_str().unwrap();
@@ -102,23 +79,11 @@ fn file_and_stdin_resolution_trim_exactly_one_newline() {
     )
     .into_bytes();
     assert_eq!(
-        invoke(
-            &["tiktoken", "text", "encode", "-f", file],
-            b"",
-            false,
-            Mode::Human
-        )
-        .1,
+        invoke(&["tiktoken", "encode", "-f", file], b"", false, Mode::Human).1,
         encoded
     );
     assert_eq!(
-        invoke(
-            &["tiktoken", "text", "encode"],
-            b"hello\n\n",
-            false,
-            Mode::Human
-        )
-        .1,
+        invoke(&["tiktoken", "encode"], b"hello\n\n", false, Mode::Human).1,
         encoded
     );
     let expected = format!("{}\n", bpe.encode_ordinary("hello\n").len()).into_bytes();
@@ -128,7 +93,7 @@ fn file_and_stdin_resolution_trim_exactly_one_newline() {
     );
     assert_eq!(
         invoke(
-            &["tiktoken", "text", "count", "-f", file, "ignored"],
+            &["tiktoken", "count", "-f", file, "ignored"],
             b"",
             false,
             Mode::Human
@@ -141,24 +106,12 @@ fn file_and_stdin_resolution_trim_exactly_one_newline() {
         expected
     );
     assert_eq!(
-        invoke(
-            &["tiktoken", "text", "count", "hello\n\n"],
-            b"",
-            false,
-            Mode::Human
-        )
-        .1,
+        invoke(&["tiktoken", "count", "hello\n\n"], b"", false, Mode::Human).1,
         format!("{}\n", bpe.encode_ordinary("hello\n\n").len()).into_bytes()
     );
     std::fs::write(&path, b"15339 1917 0\n").unwrap();
     assert_eq!(
-        invoke(
-            &["tiktoken", "token", "decode", file],
-            b"",
-            false,
-            Mode::Human
-        )
-        .1,
+        invoke(&["tiktoken", "decode", file], b"", false, Mode::Human).1,
         b"hello world!\n"
     );
 }
@@ -175,21 +128,14 @@ fn native_encodings_models_and_ordinary_special_markers() {
         "gpt2",
     ] {
         let encoded = invoke(
-            &[
-                "tiktoken",
-                "text",
-                "encode",
-                "-e",
-                encoding,
-                "世界 <|endoftext|>",
-            ],
+            &["tiktoken", "encode", "-e", encoding, "世界 <|endoftext|>"],
             b"",
             false,
             Mode::Human,
         );
         assert_eq!(encoded.0, 0, "{encoding}: {}", encoded.2);
         let decoded = invoke(
-            &["tiktoken", "token", "decode", "-e", encoding],
+            &["tiktoken", "decode", "-e", encoding],
             &encoded.1,
             false,
             Mode::Human,
@@ -216,10 +162,10 @@ fn errors_are_single_and_do_not_print_runtime_usage() {
     for args in [
         vec!["tiktoken", "-m", "unknown", "hello"],
         vec!["tiktoken", "-e", "unknown", "hello"],
-        vec!["tiktoken", "token", "decode", "4294967295"],
-        vec!["tiktoken", "token", "decode", "-1"],
-        vec!["tiktoken", "token", "decode", "oops"],
-        vec!["tiktoken", "token", "decode"],
+        vec!["tiktoken", "decode", "4294967295"],
+        vec!["tiktoken", "decode", "-1"],
+        vec!["tiktoken", "decode", "oops"],
+        vec!["tiktoken", "decode"],
     ] {
         let (code, out, err) = invoke(&args, b"", false, Mode::Agent);
         assert_eq!(code, 1, "{args:?}");
@@ -235,12 +181,8 @@ fn errors_are_single_and_do_not_print_runtime_usage() {
     );
     assert_eq!(error.0, 1);
     assert!(error.2.contains("absent-file"));
-    assert_eq!(
-        invoke(&["tiktoken", "text", "count"], b"", true, Mode::Human).0,
-        1
-    );
+    assert_eq!(invoke(&["tiktoken", "count"], b"", true, Mode::Human).0, 1);
     assert_eq!(invoke(&["tiktoken"], b"", true, Mode::Human).0, 0);
-    assert_eq!(invoke(&["tiktoken"], b"\xff", false, Mode::Human).0, 1);
     assert_eq!(invoke(&["tiktoken", "--bad"], b"", false, Mode::Human).0, 1);
 }
 
@@ -249,7 +191,7 @@ fn existing_unreadable_positional_file_is_never_counted_as_literal() {
     #[cfg(unix)]
     {
         use std::os::unix::net::UnixListener;
-        let directory = tempfile::tempdir_in(".tmp").unwrap();
+        let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("socket");
         let _socket = UnixListener::bind(&path).unwrap();
         let result = invoke(
@@ -267,16 +209,16 @@ fn existing_unreadable_positional_file_is_never_counted_as_literal() {
 #[test]
 fn catalogs_help_versions_and_skill_are_operational() {
     for mode in [Mode::Human, Mode::Agent] {
-        let catalog = invoke(&["tiktoken", "model", "list"], b"", false, mode);
+        let catalog = invoke(&["tiktoken", "models"], b"", false, mode);
         assert_eq!(catalog.0, 0);
         assert!(String::from_utf8(catalog.1).unwrap().contains("gpt-4o"));
         assert_eq!(
             invoke(&["tiktoken", "--version"], b"", false, mode).1,
-            b"0.1.0\n"
+            b"1.2.0\n"
         );
         assert_eq!(
             invoke(&["tiktoken", "version"], b"", false, mode).1,
-            b"0.1.0\n"
+            b"1.2.0\n"
         );
         let skill = invoke(&["tiktoken", "skill"], b"", false, mode);
         assert_eq!(skill.1, INSTALL_TEXT.as_bytes());
@@ -286,15 +228,12 @@ fn catalogs_help_versions_and_skill_are_operational() {
         );
         for args in [
             vec!["tiktoken", "--help"],
-            vec!["tiktoken", "text", "--help"],
-            vec!["tiktoken", "text", "encode", "--help"],
-            vec!["tiktoken", "token", "--help"],
-            vec!["tiktoken", "token", "decode", "--help"],
-            vec!["tiktoken", "model", "--help"],
-            vec!["tiktoken", "model", "list", "--help"],
+            vec!["tiktoken", "encode", "--help"],
+            vec!["tiktoken", "decode", "--help"],
+            vec!["tiktoken", "models", "--help"],
             vec!["tiktoken", "skill", "--help"],
             vec!["tiktoken", "version", "--help"],
-            vec!["tiktoken", "help", "text", "count"],
+            vec!["tiktoken", "help", "count"],
         ] {
             let result = invoke(&args, b"", false, mode);
             assert_eq!(result.0, 0, "{args:?}: {}", result.2);
@@ -353,7 +292,7 @@ fn propagates_native_input_and_output_failures() {
         vec!["tiktoken", "skill"],
         vec!["tiktoken", "--help"],
         vec!["tiktoken", "--version"],
-        vec!["tiktoken", "model", "list"],
+        vec!["tiktoken", "models"],
     ] {
         let mut err = Vec::new();
         assert_eq!(
@@ -386,7 +325,7 @@ fn propagates_native_input_and_output_failures() {
 fn native_executable_streams_results_and_errors_once() {
     use std::process::{Command, Stdio};
     let mut child = Command::new(env!("CARGO_BIN_EXE_tiktoken"))
-        .args(["text", "encode"])
+        .args(["encode"])
         .env("AGENT", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -404,7 +343,7 @@ fn native_executable_streams_results_and_errors_once() {
     assert_eq!(result.stdout, b"15339 1917 0\n");
     assert!(result.stderr.is_empty());
     let result = Command::new(env!("CARGO_BIN_EXE_tiktoken"))
-        .args(["token", "decode", "4294967295"])
+        .args(["decode", "4294967295"])
         .env("AGENT", "1")
         .output()
         .unwrap();
@@ -414,8 +353,8 @@ fn native_executable_streams_results_and_errors_once() {
 }
 
 #[test]
-fn native_path_handling_and_inline_utf8_validation() {
-    let directory = tempfile::tempdir_in(".tmp").unwrap();
+fn native_path_handling_and_inline_utf8_replacement() {
+    let directory = tempfile::tempdir().unwrap();
     let path = directory.path().to_str().unwrap();
     assert_eq!(invoke(&["tiktoken", path], b"", false, Mode::Human).0, 0);
     assert_eq!(
@@ -430,9 +369,12 @@ fn native_path_handling_and_inline_utf8_validation() {
         let mut err = Vec::new();
         assert_eq!(
             entry(args, &mut &b""[..], false, &mut out, &mut err, Mode::Human),
-            1
+            0
         );
-        assert!(String::from_utf8(err).unwrap().contains("not UTF-8"));
+        assert_eq!(
+            out,
+            invoke(&["tiktoken", "\u{fffd}"], b"", false, Mode::Human).1
+        );
         let path = directory.path().join(OsString::from_vec(vec![b'f', 0xff]));
         std::fs::write(&path, b"hello").unwrap();
         let mut out = Vec::new();
@@ -479,7 +421,7 @@ fn native_path_handling_and_inline_utf8_validation() {
     }
 }
 
-const INSTALL_TEXT: &str = "Install the tiktoken skill using the Skills CLI:\n\n  npx skills add alexgorbatchev/tiktoken-cli-rust --skill tiktoken\n\nSkill:\n\n  https://github.com/alexgorbatchev/tiktoken-cli-rust/tree/main/skills/tiktoken\n";
+const INSTALL_TEXT: &str = "Install the tiktoken skill using the Skills CLI:\n\n  npx skills add alexgorbatchev/tiktoken-cli --skill tiktoken\n\nSkill:\n\n  https://github.com/alexgorbatchev/tiktoken-cli/tree/main/skills/tiktoken\n";
 
 #[test]
 fn shared_cli_commands_expose_completion_and_skill_install() {

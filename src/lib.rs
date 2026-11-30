@@ -1,7 +1,10 @@
 use anyhow::{Context, Result, bail};
 use cli_command_kit::{
     HelpOptions, Mode,
-    clap::{Arg, ArgAction, ArgMatches, Command},
+    clap::{
+        Arg, ArgAction, ArgMatches, Command,
+        builder::{OsStringValueParser, TypedValueParser as _},
+    },
 };
 use std::{
     ffi::OsString,
@@ -14,19 +17,34 @@ use tiktoken_rs::{
 };
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-const ENCODINGS: &[(&str, Tokenizer)] = &[
-    ("o200k_harmony", Tokenizer::O200kHarmony),
-    ("o200k_base", Tokenizer::O200kBase),
-    ("cl100k_base", Tokenizer::Cl100kBase),
-    ("p50k_base", Tokenizer::P50kBase),
-    ("p50k_edit", Tokenizer::P50kEdit),
-    ("r50k_base", Tokenizer::R50kBase),
-    ("gpt2", Tokenizer::Gpt2),
+const ENCODINGS: &[(&str, Tokenizer, &str)] = &[
+    (
+        "o200k_base",
+        Tokenizer::O200kBase,
+        "used by GPT-5, GPT-4.1, and GPT-4o models",
+    ),
+    (
+        "o200k_harmony",
+        Tokenizer::O200kHarmony,
+        "used by gpt-oss models",
+    ),
+    (
+        "cl100k_base",
+        Tokenizer::Cl100kBase,
+        "used by GPT-4 and GPT-3.5-turbo",
+    ),
+    ("p50k_base", Tokenizer::P50kBase, "used by Codex models"),
+    ("p50k_edit", Tokenizer::P50kEdit, "used by edit models"),
+    ("r50k_base", Tokenizer::R50kBase, "used by GPT-3 models"),
+    ("gpt2", Tokenizer::Gpt2, "used by GPT-2 models"),
 ];
 const MODELS: &[&str] = &[
-    "gpt-5",
-    "gpt-4.1",
     "gpt-4o",
+    "gpt-4.1",
+    "gpt-4.5-preview",
+    "gpt-5",
+    "gpt-oss-20b",
+    "gpt-oss-120b",
     "gpt-4",
     "gpt-3.5-turbo",
     "text-embedding-ada-002",
@@ -36,6 +54,8 @@ const MODELS: &[&str] = &[
     "text-davinci-003",
     "code-davinci-002",
     "code-cushman-001",
+    "text-davinci-edit-001",
+    "code-davinci-edit-001",
     "davinci",
     "curie",
     "babbage",
@@ -45,6 +65,7 @@ const MODELS: &[&str] = &[
 
 fn data_args(command: Command) -> Command {
     command
+        .args_override_self(true)
         .arg(
             Arg::new("model")
                 .long("model")
@@ -62,7 +83,7 @@ fn data_args(command: Command) -> Command {
             Arg::new("file")
                 .long("file")
                 .short('f')
-                .value_parser(cli_command_kit::clap::value_parser!(PathBuf))
+                .value_parser(OsStringValueParser::new().map(PathBuf::from))
                 .help("Read input from this file"),
         )
         .arg(
@@ -74,114 +95,161 @@ fn data_args(command: Command) -> Command {
         )
 }
 
+fn version_arg() -> Arg {
+    Arg::new("version")
+        .long("version")
+        .short('V')
+        .action(ArgAction::SetTrue)
+        .exclusive(true)
+        .help("Print the raw version")
+}
+
 pub fn command() -> Command {
     data_args(Command::new("tiktoken").about("Count, encode, and decode tokens offline"))
-        .subcommand_precedence_over_arg(true)
-        .arg(
-            Arg::new("version")
-                .long("version")
-                .short('V')
-                .action(ArgAction::SetTrue)
-                .exclusive(true)
-                .help("Print the raw version"),
-        )
-        .subcommand(
-            Command::new("text")
-                .about("Text tokenization")
-                .subcommand_required(true)
-                .subcommand(data_args(Command::new("count").about("Count text tokens")))
-                .subcommand(data_args(
-                    Command::new("encode").about("Print space-separated token IDs"),
-                )),
-        )
-        .subcommand(
-            Command::new("token")
-                .about("Token IDs")
-                .subcommand_required(true)
-                .subcommand(data_args(
-                    Command::new("decode").about("Decode IDs to original bytes"),
-                )),
-        )
-        .subcommand(
-            Command::new("model")
-                .about("Model and encoding catalog")
-                .subcommand_required(true)
-                .subcommand(Command::new("list").about("List encodings and model examples")),
-        )
+        .arg(version_arg())
+        .subcommand(data_args(
+            Command::new("count").about("Count tokens in the given text or file"),
+        ))
+        .subcommand(data_args(
+            Command::new("encode").about("Encode text or a file to token IDs"),
+        ))
+        .subcommand(data_args(
+            Command::new("decode").about("Decode token IDs back to original bytes"),
+        ))
+        .subcommand(Command::new("models").about("List available models and their encodings"))
         .subcommand(Command::new("version").about("Print the raw version"))
+}
+
+/// Parse `args`, selecting a subcommand only when it is the first positional
+/// argument. Later words, such as those in `tiktoken please count me`, are text.
+fn parse(
+    root: &mut Command,
+    args: &[OsString],
+) -> Result<ArgMatches, cli_command_kit::clap::Error> {
+    root.build();
+    let text = data_args(Command::new("tiktoken"))
+        .arg(version_arg())
+        .try_get_matches_from(args)
+        .ok()
+        .filter(|matches| {
+            matches
+                .get_raw("INPUT")
+                .and_then(|mut values| values.next())
+                .is_some_and(|first| root.find_subcommand(first).is_none())
+        });
+    match text {
+        Some(matches) => Ok(matches),
+        None => root.try_get_matches_from_mut(args),
+    }
 }
 
 pub fn help_options() -> HelpOptions {
     HelpOptions {
         skill: Some(
-            cli_command_kit::SkillSource::new("alexgorbatchev/tiktoken-cli-rust", "main")
+            cli_command_kit::SkillSource::new("alexgorbatchev/tiktoken-cli", "main")
                 .expect("the fixed skill source names a GitHub repository"),
         ),
         ..HelpOptions::default()
     }
 }
 
-fn resolve(matches: &ArgMatches) -> Result<&'static CoreBPE> {
-    if let Some(model) = matches.get_one::<String>("model") {
+/// A flag given to the selected command, or else one given before its name.
+/// An empty value leaves the flag unset.
+fn flag<'a, T>(name: &str, root: &'a ArgMatches, data: &'a ArgMatches) -> Option<&'a T>
+where
+    T: Clone + Send + Sync + AsRef<std::ffi::OsStr> + 'static,
+{
+    let given =
+        data.value_source(name) == Some(cli_command_kit::clap::parser::ValueSource::CommandLine);
+    if given { data } else { root }
+        .get_one::<T>(name)
+        .filter(|value| !value.as_ref().is_empty())
+}
+
+fn resolve(root: &ArgMatches, data: &ArgMatches) -> Result<&'static CoreBPE> {
+    if let Some(model) = flag::<String>("model", root, data) {
         return tiktoken_rs::bpe_for_model(model)
             .with_context(|| format!("unknown model {model:?}"));
     }
-    let name = matches
-        .get_one::<String>("encoding")
-        .expect("parser provides default");
+    let name = flag::<String>("encoding", root, data).map_or("", String::as_str);
     let tokenizer = ENCODINGS
         .iter()
-        .find(|(encoding, _)| encoding == name)
-        .map(|(_, tokenizer)| *tokenizer)
+        .find(|(encoding, ..)| *encoding == name)
+        .map(|(_, tokenizer, _)| *tokenizer)
         .with_context(|| format!("unknown encoding {name:?}"))?;
     tiktoken_rs::bpe_for_tokenizer(tokenizer)
 }
 
+/// Decode UTF-8, replacing every ill-formed byte with U+FFFD.
+fn decode(input: &[u8]) -> String {
+    let mut text = String::with_capacity(input.len());
+    for chunk in input.utf8_chunks() {
+        text.push_str(chunk.valid());
+        text.extend(chunk.invalid().iter().map(|_| char::REPLACEMENT_CHARACTER));
+    }
+    text
+}
+
 fn read_file(path: &Path) -> Result<String> {
-    std::fs::read_to_string(path)
+    std::fs::read(path)
+        .map(|bytes| decode(&bytes))
         .with_context(|| format!("read {}", cli_command_kit::display_path(path)))
 }
 
-fn positional_file(values: &[OsString]) -> Result<Option<&Path>> {
-    if values.len() != 1 {
+/// The file a lone positional names. Text that cannot be a path, for example
+/// because it is too long, is inline input rather than an error.
+fn positional_file(values: &[&OsString]) -> Result<Option<PathBuf>> {
+    use std::io::ErrorKind;
+    let [value] = values else {
         return Ok(None);
-    }
-    let path = Path::new(&values[0]);
+    };
+    let path = Path::new(value);
     match std::fs::metadata(path) {
-        Ok(metadata) => Ok((!metadata.is_dir()).then_some(path)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Ok(metadata) => Ok((!metadata.is_dir()).then(|| path.to_owned())),
+        Err(error)
+            if matches!(
+                error.kind(),
+                ErrorKind::NotFound
+                    | ErrorKind::NotADirectory
+                    | ErrorKind::InvalidFilename
+                    | ErrorKind::InvalidInput
+            ) =>
+        {
+            Ok(None)
+        }
         Err(error) => {
             Err(error).with_context(|| format!("inspect {}", cli_command_kit::display_path(path)))
         }
     }
 }
 
-fn input(matches: &ArgMatches, reader: &mut impl Read, terminal: bool) -> Result<String> {
-    let values = matches
+fn input(
+    root: &ArgMatches,
+    data: &ArgMatches,
+    reader: &mut impl Read,
+    terminal: bool,
+) -> Result<String> {
+    let values = data
         .get_many::<OsString>("INPUT")
-        .map(|values| values.cloned().collect::<Vec<_>>())
+        .map(Iterator::collect::<Vec<_>>)
         .unwrap_or_default();
-    let mut text = if let Some(path) = matches.get_one::<PathBuf>("file") {
+    let mut text = if let Some(path) = flag::<PathBuf>("file", root, data) {
         read_file(path)?
     } else if let Some(path) = positional_file(&values)? {
-        read_file(path)?
+        read_file(&path)?
     } else if !values.is_empty() {
-        return values
+        return Ok(values
             .into_iter()
-            .map(|value| {
-                value
-                    .into_string()
-                    .map_err(|_| anyhow::anyhow!("inline input is not UTF-8"))
-            })
-            .collect::<Result<Vec<_>>>()
-            .map(|values| values.join(" "));
+            .map(|value| decode(value.as_encoded_bytes()))
+            .collect::<Vec<_>>()
+            .join(" "));
     } else {
         if terminal {
             bail!("no input provided; pass an argument, --file, or pipe stdin");
         }
-        let mut text = String::new();
-        reader.read_to_string(&mut text).context("read stdin")?;
-        text
+        let mut bytes = Vec::new();
+        reader.read_to_end(&mut bytes).context("read stdin")?;
+        decode(&bytes)
     };
     if text.ends_with('\n') {
         text.pop();
@@ -189,22 +257,41 @@ fn input(matches: &ArgMatches, reader: &mut impl Read, terminal: bool) -> Result
     Ok(text)
 }
 
+/// Encode special-token markers as ordinary text. Unlike `encode_ordinary`, this
+/// returns the regex engine's backtracking limit as an error instead of panicking.
+fn tokenize(bpe: &CoreBPE, text: &str) -> Result<Vec<tiktoken_rs::Rank>> {
+    let (ids, _) = bpe
+        .encode(text, &std::collections::HashSet::new())
+        .context("tokenize text; runs of about a million whitespace characters are unsupported")?;
+    Ok(ids)
+}
+
 fn catalog(output: &mut impl Write, mode: Mode) -> Result<()> {
-    for (name, tokenizer) in ENCODINGS {
+    let groups = ENCODINGS.iter().map(|(name, tokenizer, _)| {
         let models = MODELS
             .iter()
             .filter(|model| get_tokenizer(model) == Some(*tokenizer))
             .copied()
-            .collect::<Vec<_>>()
-            .join(", ");
-        match mode {
-            Mode::Human => writeln!(
-                output,
-                "{name}\n  Model examples: {}",
-                if models.is_empty() { "none" } else { &models }
-            )?,
-            Mode::Agent => writeln!(output, "{name}\t{models}")?,
+            .collect::<Vec<_>>();
+        (*name, models)
+    });
+    if mode == Mode::Agent {
+        for (name, models) in groups {
+            writeln!(output, "{name}\t{}", models.join(", "))?;
         }
+        return Ok(());
+    }
+    writeln!(output, "Available Models and Encodings:\n")?;
+    for (name, models) in groups {
+        writeln!(output, "Encoding: {name}")?;
+        for model in models {
+            writeln!(output, "  - {model}")?;
+        }
+        writeln!(output)?;
+    }
+    writeln!(output, "Available Encodings:")?;
+    for (name, _, description) in ENCODINGS {
+        writeln!(output, "  - {name:<13} ({description})")?;
     }
     Ok(())
 }
@@ -218,8 +305,9 @@ fn perform(
     output: &mut impl Write,
     mode: Mode,
 ) -> Result<()> {
-    if cli_command_kit::write_completion(root, matches, output)?
-        || cli_command_kit::write_skill(root, matches, options, output)?
+    if matches.subcommand().is_some()
+        && (cli_command_kit::write_completion(root, matches, output)?
+            || cli_command_kit::write_skill(root, matches, options, output)?)
     {
         return Ok(());
     }
@@ -228,23 +316,21 @@ fn perform(
         return Ok(());
     }
     let (operation, data) = match matches.subcommand() {
-        Some(("model", _)) => return catalog(output, mode),
-        Some(("text", subject)) | Some(("token", subject)) => {
-            subject.subcommand().expect("parser requires action")
-        }
+        Some(("models", _)) => return catalog(output, mode),
+        Some((operation @ ("count" | "encode" | "decode"), data)) => (operation, data),
         None => ("count", matches),
         _ => unreachable!("clap handles help and rejects unknown commands"),
     };
     if matches.subcommand().is_none()
         && terminal
-        && !data.contains_id("file")
+        && flag::<PathBuf>("file", matches, data).is_none()
         && !data.contains_id("INPUT")
     {
         output.write_all(root.clone().render_help().to_string().as_bytes())?;
         return Ok(());
     }
-    let bpe = resolve(data)?;
-    let text = input(data, reader, terminal)?;
+    let bpe = resolve(matches, data)?;
+    let text = input(matches, data, reader, terminal)?;
     match operation {
         "decode" => {
             let ids = text
@@ -265,7 +351,7 @@ fn perform(
             output.write_all(b"\n")?;
         }
         "encode" => {
-            let ids = bpe.encode_ordinary(&text);
+            let ids = tokenize(bpe, &text)?;
             let line = ids
                 .iter()
                 .map(ToString::to_string)
@@ -273,7 +359,7 @@ fn perform(
                 .join(" ");
             writeln!(output, "{line}")?;
         }
-        "count" => writeln!(output, "{}", bpe.encode_ordinary(&text).len())?,
+        "count" => writeln!(output, "{}", tokenize(bpe, &text)?.len())?,
         _ => unreachable!("clap restricts domain operations"),
     }
     Ok(())
@@ -291,7 +377,8 @@ pub fn entry(
     let options = help_options();
     let mut root =
         cli_command_kit::setup(command(), mode, &options).expect("valid static command tree");
-    let result = match root.try_get_matches_from_mut(args) {
+    let args = args.into_iter().collect::<Vec<_>>();
+    let result = match parse(&mut root, &args) {
         Ok(matches) => perform(&matches, &root, &options, reader, terminal, output, mode),
         Err(error) if !error.use_stderr() => output
             .write_all(error.to_string().as_bytes())
