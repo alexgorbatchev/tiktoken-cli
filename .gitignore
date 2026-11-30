@@ -1,39 +1,8 @@
-# Binaries
-tiktoken
-tiktoken.exe
-bin/
-*.exe
-*.exe~
-*.dll
-*.so
-*.dylib
-
-# Test binary, built with `go test -c`
-*.test
-
-# Output of the go coverage tool
-*.out
-
-# Dependency directories
-vendor/
-
-# Go workspace file
-go.work
-
-# IDE
-.idea/
-.vscode/
-.codegraph
-*.swp
-*.swo
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Build artifacts
-dist/
-
-# Development scratch and reusable tokenizer data
-.tmp/
-.cache/
+/target/
+/bin/
+/.tmp/
+/.workspaces/
+/.codegraph/
+/.cache/
+/.state/
+/.pi-subagents/

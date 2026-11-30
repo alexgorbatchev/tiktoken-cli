@@ -1,48 +1,36 @@
 ---
-created_on: 2025-08-16 08:12
-last_modified: 2026-11-05 00:10
+created_on: 2026-10-14 14:54
+last_modified: 2026-11-30 13:00
 status: current
 ---
 
-# tiktoken-cli
+# tiktoken
 
-CLI tool for tokenizing, counting, encoding, and decoding text with OpenAI tiktoken encodings in Go.
+Independent Rust CLI for offline token counting, encoding, and byte-preserving decoding. The last Go revision is on the `go-legacy` branch.
 
 ## Commands
-- Build: `just build` (outputs to `bin/tiktoken`)
-- Run: `just run "Hello, world!"` or `bin/tiktoken count "Hello, world!"`
-- Test: `just test` (runs unit and integration test suite)
-- Unit Test: `just test-unit` (uncached race tests with coverage)
-- Integration Test: `just test-integration` (executes CLI tests against `bin/tiktoken`)
-- Lint: `just lint` (`go vet ./...`)
-- Check: `just check` (lint, unit tests, and integration tests)
-- Clean: `just clean` (removes `bin/` build directory)
 
-## Setup
-- Go 1.26+ installed (`go.mod` targets Go 1.26).
-- `just` command-line runner installed.
+- Prepare development dependencies: `just setup`.
+- Build: `just build` writes `bin/tiktoken`.
+- Run: `just run encode 'hello world!'`; agent mode: `just run-ai models`.
+- Test: `just test`.
+- Lint: `just lint`; complete gate: `just check`.
+- Coverage: `just coverage`, at least 90% lines.
+- CI (`.github/workflows/ci.yml`) runs `just check`; pushing a `v*` tag packages and publishes release archives (`.github/workflows/release.yml`).
 
-## Conventions
-- Structure Cobra subcommands as individual files inside `cmd/` (e.g., `cmd/count.go`, `cmd/encode.go`, `cmd/decode.go`, `cmd/models.go`).
-- Input resolution: Use `getText(args, filePath)` or `getTokens(args, filePath)` helper functions in `cmd/` to accept explicit file paths (`-f`/`--file`), single positional file path arguments, inline positional string arguments, or fall back to reading `os.Stdin`.
-- Encoding resolution: Check `--model` (`-m`) first via `tiktoken.EncodingForModel`, falling back to `--encoding` (`-e`, default `cl100k_base`) via `tiktoken.GetEncoding`.
-- Keep output plain and copy-pasteable (number for `count`, space-separated IDs for `encode`, text string for `decode`).
+## Contracts
 
-## Gotchas
-- Binary placement: Always output compiled binaries to `bin/tiktoken` (`just build`). Never output binaries into the repository root.
-- Interactive `os.Stdin` check: `getText` and `getTokens` check `os.Stdin.Stat().Mode() & os.ModeCharDevice`. In non-interactive or piped contexts, pass input via stdin or supply arguments.
-- Integration tests: `just test-integration` builds `bin/tiktoken` and runs `scripts/integration-test.sh` through `scripts/test-run.sh`.
-- Test storage: test recipes own a unique `.tmp/test.*` directory for `TMPDIR` and `GOTMPDIR`, stop their process group before cleanup, and preserve other scratch entries. Use the runner for integration tests instead of invoking the script directly.
-- Encoding cache: tests use ignored `.cache/tiktoken`, including direct `go test` invocations. The first run downloads the encoding files; subsequent runs work offline. Keep this reusable cache out of `.tmp/` and do not use the caller's runtime cache for tests.
+- Use tiktoken-rs native model resolution, `encode` without allowed special tokens, and `decode_bytes`. Do not use `encode_ordinary`, which panics at the regex backtracking limit. Preserve incomplete UTF-8 token bytes on stdout.
+- Keep `cl100k_base` as the default; `--model` takes precedence and an unknown model returns an error.
+- Explicit file input precedes existing positional files, inline input, and stdin. Remove exactly one final LF from file/stdin input; preserve inline newlines. Existing-file failures must remain errors; text that cannot be a path is inline input.
+- Root terminal invocation without input prints help. `count`, `encode`, and `decode` without input on a terminal return an error. Detect terminal state through `IsTerminal`.
+- Keep the Go command names at the root. Only the first word selects a command; every later word is text. `parse` implements this with a subcommand-free parse of the same arguments.
+- Replace each ill-formed UTF-8 byte with U+FFFD before tokenizing.
+- Keep `tests/parity.rs` token vectors equal to the Go implementation. Where tiktoken-rs and Go disagree, OpenAI's Python `tiktoken` decides.
+- `entry` is the error-reporting boundary; print each failure once, preserving output-write failures. Use cli-command-kit for native clap help and home folding.
+- Update `skills/tiktoken/SKILL.md` and its `last_modified` in the same change as any command, argument, flag, default, environment, output, or side-effect change. Test the live command metadata with `skill_omissions`.
 
 ## Boundaries
-- Always: automatically record all new instructions in the most appropriate `AGENTS.md` file immediately upon receipt (check with user if existing instructions conflict).
-- Always: any time code is changed such that results from running that code are changed, a test file must be changed as well; 90% code coverage is required (scripts/ folder is excluded from this rule).
-- Always: use `just` recipes (`just build`, `just test`, `just lint`) for build and test automation; place compiled binaries in `bin/`.
-- Ask first: adding new third-party Go dependencies, changing default encoding/model flags, or altering CLI output formatting.
-- Never: commit compiled Go binaries (`bin/`, root `tiktoken`), commit secrets or raw API tokens, or delete failing tests to force a passing run.
 
-## References
-- `justfile`
-- `README.md`
-- `cmd/root.go`
+- Runtime changes require a corresponding behavioral test-file change and at least 90% line coverage; scripts are excluded. Prove regressions with a disabled implementation and restore it.
+- Keep temporary evidence under `.tmp/`; tests use the system temporary directory. Persist standing rules here and progress outside this file.

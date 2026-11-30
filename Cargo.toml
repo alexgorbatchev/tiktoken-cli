@@ -1,0 +1,18 @@
+[package]
+name = "tiktoken-cli"
+version = "1.2.0"
+edition = "2024"
+description = "Offline token counting, encoding, and decoding"
+license = "MIT"
+
+[[bin]]
+name = "tiktoken"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0.102"
+cli-command-kit = { git = "https://github.com/alexgorbatchev/cli-command-kit-rust.git", rev = "e0c4b362ee18003dca18530b37f2dbcb5fc0069b" }
+tiktoken-rs = "=0.12.1"
+
+[dev-dependencies]
+tempfile = "3.27.0"

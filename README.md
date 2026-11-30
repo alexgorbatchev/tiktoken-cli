@@ -1,164 +1,67 @@
-# tiktoken-cli
+`tiktoken` counts text tokens, converts text to token IDs, and decodes IDs back to bytes. It runs offline for people preparing or inspecting text for supported language models.
 
-A command-line interface for counting tokens using OpenAI's tiktoken tokenizer, powered by [tiktoken-go](https://github.com/pkoukk/tiktoken-go).
+# What It Does
 
-## Features
+- **Count text:** Print a token count from inline text, a file, or stdin.
+- **Inspect token IDs:** Print IDs and decode them with the selected encoding.
+- **Select an encoding:** Choose an encoding directly or use its model name.
 
-- Count tokens in text using various OpenAI tokenization encodings
-- Encode text to token IDs
-- Decode token IDs back to text
-- Support for all major OpenAI models (GPT-4o, GPT-4, GPT-3.5-turbo, etc.)
-- Read from stdin for piping
-- Cross-platform (Linux, macOS, Windows)
+# How It Works
 
-## Installation
+- Pass text to `tiktoken`, or select `count`, `encode`, or `decode`. Only the first word selects a command; `tiktoken -- count` counts the word `count`.
+- Use `--file` for an explicit file, or pipe input through stdin.
+- Read plain results from stdout; failures appear once on stderr.
 
-### Download Binary
+# How it Really Works
 
-Download the latest release from the [releases page](https://github.com/alexgorbatchev/tiktoken-cli/releases).
+- Token data is bundled; counting, encoding, decoding, and model listing make no network requests.
+- The default encoding is `cl100k_base`. `--model` takes precedence over `--encoding`; an unknown model returns an error. An empty `--model` or `--file` counts as unset.
+- File and stdin input lose exactly one final newline. Inline input keeps its trailing newlines. Existing-file read failures and filesystem inspection failures remain errors; text that cannot be a path is inline input. Ill-formed UTF-8 bytes are tokenized as U+FFFD, one per byte.
+- Token IDs match OpenAI's `tiktoken` library. Releases before 1.2.0 differed for text that combines characters added in Unicode 16 or later with neighboring letters, and for contractions written with `ſ` (U+017F).
+- A run of about a million whitespace characters is an error.
+- Special-token markers in text are encoded as ordinary text. Decoding writes original token bytes, including bytes that form incomplete UTF-8, followed by a newline.
+- `AGENT=1` makes help and catalog output compact. Counts, token IDs, decoded bytes, and version output remain the same.
+- Exit 0 indicates success; exit 1 indicates an argument, input, encoding, decoding, or output failure. Commands read input and write stdout without changing files.
 
-### Build from Source
+# Installation
 
-```bash
-go install github.com/alexgorbatchev/tiktoken-cli@latest
+Download the archive for your platform from [GitHub Releases](https://github.com/alexgorbatchev/tiktoken-cli/releases) and put the `tiktoken` executable on `PATH`. Releases cover Linux, macOS, and Windows on amd64 and arm64. Contributor commands are in [AGENTS.md](AGENTS.md). The last Go revision is on the `go-legacy` branch.
+
+# Quick Start
+
+```sh
+tiktoken 'Hello, world!'
+tiktoken encode 'hello world!'
+printf '15339 1917 0\n' | tiktoken decode
+tiktoken count --model gpt-4o --file article.txt
+AGENT=1 tiktoken models
 ```
 
-Or clone and build:
+Sample Output for `tiktoken 'Hello, world!'`:
 
-```bash
-git clone https://github.com/alexgorbatchev/tiktoken-cli.git
-cd tiktoken-cli
-just build
-# Compiled binary is output to ./bin/tiktoken
+```text
+4
 ```
 
-## Usage
+# Options & Flags
 
-### Count Tokens (Default)
+Root, `count`, `encode`, and `decode`:
 
-Count is the default action - no subcommand needed. Uses `cl100k_base` encoding by default (GPT-4, GPT-3.5-turbo).
+| Flag | Short | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `--model <name>` | `-m` | unset | Choose a model's encoding; takes precedence |
+| `--encoding <name>` | `-e` | `cl100k_base` | Choose an encoding directly |
+| `--file <path>` | `-f` | unset | Read a file |
+| `--help` | `-h` | `false` | Print command help |
 
-```bash
-# Count tokens (uses cl100k_base encoding by default)
-tiktoken "Hello, world!"
+Root metadata:
 
-# Count tokens from stdin
-echo "Hello, world!" | tiktoken
+| Flag | Short | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `--version` | `-V` | `false` | Print the raw version |
 
-# Count tokens for a specific model
-tiktoken -m gpt-4o "Hello, world!"
+Supported encoding names: `o200k_base`, `o200k_harmony`, `cl100k_base`, `p50k_base`, `p50k_edit`, `r50k_base`, and `gpt2`. `models` prints model examples. The operational reference is [skills/tiktoken/SKILL.md](skills/tiktoken/SKILL.md).
 
-# Count tokens using a specific encoding
-tiktoken -e o200k_base "Hello, world!"
+# License
 
-# Count tokens from a file
-cat myfile.txt | tiktoken
-
-# Using explicit count subcommand (also works)
-tiktoken count "Hello, world!"
-```
-
-### Encode Text
-
-```bash
-# Encode text to token IDs
-tiktoken encode "Hello, world!"
-# Output: 9906 11 1917 0
-
-# Encode using a specific model
-tiktoken encode -m gpt-4o "Hello, world!"
-```
-
-### Decode Tokens
-
-```bash
-# Decode token IDs back to text
-tiktoken decode 15339 1917 0
-
-# Decode from stdin
-echo "15339 1917 0" | tiktoken decode
-
-# Chain encode and decode
-tiktoken encode "Hello, world!" | tiktoken decode
-```
-
-### List Models
-
-```bash
-# Show available models and encodings
-tiktoken models
-```
-
-### Version
-
-```bash
-tiktoken version
-```
-
-## Available Encodings
-
-| Encoding     | Models                                                              |
-|--------------|---------------------------------------------------------------------|
-| `o200k_base` | gpt-4o, gpt-4.1, gpt-4.5                                           |
-| `cl100k_base`| gpt-4, gpt-3.5-turbo, text-embedding-ada-002, text-embedding-3-*   |
-| `p50k_base`  | Codex models, text-davinci-002, text-davinci-003                   |
-| `r50k_base`  | GPT-3 models (davinci, curie, babbage, ada)                        |
-
-## Flags
-
-| Flag            | Short | Description                                    |
-|-----------------|-------|------------------------------------------------|
-| `--model`       | `-m`  | OpenAI model name (e.g., gpt-4o, gpt-4)       |
-| `--encoding`    | `-e`  | Encoding name (default: cl100k_base)          |
-| `--help`        | `-h`  | Show help for command                          |
-
-## Examples
-
-### Counting tokens for a file
-
-```bash
-cat README.md | tiktoken count
-```
-
-### Using in shell scripts
-
-```bash
-TOKEN_COUNT=$(echo "Your text here" | tiktoken count)
-echo "Token count: $TOKEN_COUNT"
-```
-
-### Comparing encodings
-
-```bash
-TEXT="Hello, world!"
-echo "o200k_base: $(tiktoken count -e o200k_base "$TEXT")"
-echo "cl100k_base: $(tiktoken count -e cl100k_base "$TEXT")"
-echo "p50k_base: $(tiktoken count -e p50k_base "$TEXT")"
-```
-
-## Development & Testing
-
-Build, run, and test with `just`:
-
-```bash
-# Build binary to ./bin/tiktoken
-just build
-
-# Run binary with arguments
-just run "Hello, world!"
-
-# Run unit and integration tests
-just test
-
-# Run linter
-just lint
-```
-
-## License
-
-MIT License - see [LICENSE](LICENSE) file for details.
-
-## Acknowledgments
-
-- [tiktoken-go](https://github.com/pkoukk/tiktoken-go) - Go implementation of tiktoken
-- [tiktoken](https://github.com/openai/tiktoken) - Original Python library by OpenAI
+[MIT License](LICENSE), copyright 2026 Alex Gorbatchev.
