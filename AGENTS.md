@@ -32,5 +32,5 @@ Independent Rust CLI for offline token counting, encoding, and byte-preserving d
 
 ## Boundaries
 
-- Runtime changes require a corresponding behavioral test-file change and at least 90% line coverage; scripts are excluded. Prove regressions with a disabled implementation and restore it.
+- For executable behavior changes, add or update meaningful behavioral tests and apply the coverage scope and metrics in the `programming` skill. Prove regressions with a disabled implementation and restore it.
 - Keep temporary evidence under `.tmp/`; tests use the system temporary directory. Persist standing rules here and progress outside this file.
